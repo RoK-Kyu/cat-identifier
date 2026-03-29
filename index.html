@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+  <title>Cat Identifier</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <style>
+  body {
+    font-family: Arial;
+    background: #111827;
+    margin: 0;
+    color: #e5e7eb;
+  }
+
+  header {
+    padding: 20px;
+    text-align: center;
+    font-size: 28px;
+    font-weight: bold;
+    color: #d1d5db;
+  }
+
+  .subtitle {
+    text-align: center;
+    color: #9ca3af;
+    margin-top: -10px;
+    margin-bottom: 20px;
+  }
+
+  .container {
+    max-width: 700px;
+    margin: auto;
+    padding: 20px;
+  }
+
+  .section {
+    margin-bottom: 25px;
+  }
+
+  .card {
+    background: #1f2937;
+    border-radius: 15px;
+    padding: 20px;
+    box-shadow: 0 6px 15px rgba(0,0,0,0.25);
+  }
+
+  h2 {
+    margin-bottom: 10px;
+    color: #f3f4f6;
+  }
+
+  .subtext {
+    font-size: 13px;
+    color: #9ca3af;
+    margin-bottom: 15px;
+  }
+
+  .upload-box {
+    border: 2px dashed #4b5563;
+    padding: 20px;
+    border-radius: 12px;
+    text-align: center;
+    margin-bottom: 15px;
+    background: #111827;
+  }
+
+  input[type="file"] {
+    margin-top: 10px;
+    color: #d1d5db;
+  }
+
+  .button-group {
+    margin-top: 10px;
+  }
+
+  button {
+    padding: 10px 16px;
+    margin: 5px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  .primary {
+    background: #475569;
+    color: white;
+  }
+
+  .primary:hover {
+    background: #334155;
+  }
+
+  .secondary {
+    background: #6b7280;
+    color: white;
+  }
+
+  .secondary:hover {
+    background: #4b5563;
+  }
+
+  img, canvas {
+    display: block;
+    margin: 10px auto;
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: 12px;
+  }
+
+  .result-box {
+    background: #111827;
+    padding: 15px;
+    border-radius: 10px;
+    margin-top: 10px;
+  }
+
+  .result-text {
+    font-size: 18px;
+    font-weight: bold;
+    color: #e5e7eb;
+  }
+
+  .confidence {
+    font-size: 14px;
+    color: #9ca3af;
+    margin-top: 5px;
+  }
+
+  .bar-container {
+    background: #374151;
+    border-radius: 8px;
+    height: 10px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+
+  .bar {
+    height: 100%;
+  }
+
+  .green { background: #34d399; }
+  .orange { background: #fbbf24; }
+  .red { background: #f87171; }
+</style>
+
+</head>
+
+<body>
+
+<header>Cat Identifier</header>
+<div class="subtitle">Detect whether an image contains a cat</div>
+
+<div class="container">
+
+  <div class="section">
+    <div class="card">
+
+  <h2>Submit Image</h2>
+  <div class="subtext">Upload an image or use your camera</div>
+
+  <div class="upload-box">
+    <div>Click or choose a file</div>
+    <input type="file" id="imageUpload">
+  </div>
+
+  <div class="button-group">
+    <button class="primary" onclick="startWebcam()">Start Camera</button>
+    <button class="secondary" onclick="stopWebcam()">Stop</button>
+  </div>
+
+  <div id="webcam-container"></div>
+
+  <div id="imageBox" style="display:none;">
+    <img id="preview">
+    <button class="secondary" onclick="removeImage()">Remove Image</button>
+  </div>
+
+</div>
+
+
+  </div>
+
+  <div class="section">
+    <div class="card">
+
+
+  <h2>Result</h2>
+
+  <div class="result-box">
+    <div id="result" class="result-text">Waiting</div>
+    <div id="confidence" class="confidence"></div>
+  </div>
+
+  <div id="bars"></div>
+
+</div>
+
+
+  </div>
+
+</div>
+
+<script>
+let model, webcam;
+let isRunning = false;
+
+
+window.onload = async function() {
+  const modelURL = "./model/model.json";
+  const metadataURL = "./model/metadata.json";
+  model = await tmImage.load(modelURL, metadataURL);
+};
+
+
+document.getElementById("imageUpload").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+
+  reader.onload = function() {
+    stopWebcam();
+
+    const img = document.getElementById("preview");
+    img.src = reader.result;
+    document.getElementById("imageBox").style.display = "block";
+
+    img.onload = async function() {
+      const prediction = await model.predict(img);
+      showResult(prediction);
+    };
+  };
+
+  reader.readAsDataURL(file);
+});
+
+
+function removeImage() {
+  document.getElementById("preview").src = "";
+  document.getElementById("imageBox").style.display = "none";
+  document.getElementById("imageUpload").value = "";
+
+  document.getElementById("result").innerText = "Waiting";
+  document.getElementById("confidence").innerText = "";
+  document.getElementById("bars").innerHTML = "";
+}
+
+
+async function startWebcam() {
+  webcam = new tmImage.Webcam(400, 400, true);
+  await webcam.setup();
+  await webcam.play();
+
+  isRunning = true;
+
+  document.getElementById("imageBox").style.display = "none";
+  document.getElementById("webcam-container").innerHTML = "";
+  document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+  loop();
+}
+
+async function loop() {
+  if (!webcam || !isRunning) return;
+
+  webcam.update();
+  const prediction = await model.predict(webcam.canvas);
+  showResult(prediction);
+
+  requestAnimationFrame(loop);
+}
+
+function stopWebcam() {
+  isRunning = false;
+
+  if (webcam) {
+    webcam.stop();
+    webcam = null;
+  }
+
+  document.getElementById("webcam-container").innerHTML = "";
+
+  document.getElementById("result").innerText = "Waiting";
+  document.getElementById("confidence").innerText = "";
+  document.getElementById("bars").innerHTML = "";
+}
+
+function showResult(predictions) {
+if (!isRunning && webcam) return;
+
+predictions.sort((a, b) => b.probability - a.probability);
+
+const best = predictions[0];
+const percent = best.probability * 100;
+
+// normalize class name
+const className = best.className.trim().toLowerCase();
+
+// debug: check exact class name in browser console
+console.log("Detected class:", "[" + best.className + "]");
+console.log("Normalized class:", className);
+
+if (className === "cats" && percent > 60) {
+document.getElementById("result").innerText = "Cat";
+document.getElementById("confidence").innerText =
+"Confidence: " + percent.toFixed(1) + "%";
+} else {
+document.getElementById("result").innerText = "Not Cat";
+document.getElementById("confidence").innerText =
+"Based on model prediction";
+}
+
+const bars = document.getElementById("bars");
+bars.innerHTML = "";
+
+predictions.forEach(p => {
+const label = document.createElement("div");
+label.innerText = p.className + " " + (p.probability * 100).toFixed(1) + "%";
+
+const container = document.createElement("div");
+container.className = "bar-container";
+
+const bar = document.createElement("div");
+bar.className = "bar";
+bar.style.width = (p.probability * 100) + "%";
+
+if (p.probability > 0.8) bar.classList.add("green");
+else if (p.probability > 0.5) bar.classList.add("orange");
+else bar.classList.add("red");
+
+container.appendChild(bar);
+bars.appendChild(label);
+bars.appendChild(container);
+
+});
+}
+</script>
+
+</body>
+</html>
